@@ -5,6 +5,8 @@ defined( 'ABSPATH' ) || exit;
 /** Browser Playground is private; elsewhere a public DNS address is only a prerequisite. */
 class Public_DNS {
     public static function is_browser_playground(): bool {
+        // An external frontend can be public even when WordPress runs in the browser.
+        if ( strtolower( (string) wp_parse_url( Settings::website_url(), PHP_URL_HOST ) ) !== strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) ) ) { return false; }
         // These helpers belong to Playground's web-only MU plugin, not its shared
         // PHP-WASM/CLI runtime. This also covers instances hosted on custom domains.
         // https://github.com/WordPress/wordpress-playground/blob/trunk/packages/playground/remote/src/lib/playground-mu-plugin/0-playground.php
@@ -15,7 +17,7 @@ class Public_DNS {
     public static function check(): ?bool {
         if ( self::is_browser_playground() ) { return false; }
         // Never accept a hostname supplied by an AJAX caller or use the local resolver.
-        $host = strtolower( rtrim( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ), '.' ) );
+        $host = strtolower( rtrim( (string) wp_parse_url( Settings::website_url(), PHP_URL_HOST ), '.' ) );
         $host = trim( $host, '[]' );
         if ( filter_var( $host, FILTER_VALIDATE_IP ) ) { return self::public_ip( $host ); }
         if ( preg_match( '/[^\x00-\x7f]/', $host ) ) {

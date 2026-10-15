@@ -135,7 +135,8 @@ class Admin {
         check_admin_referer( 'smooth_cwv_action' );
         $old = Settings::all();
         $s = $old;
-        $page = Targets::resolve( self::post( 'target' ) );
+        $s['website_url'] = Settings::validate_website_url( self::post( 'website_url' ) );
+        $page = Targets::resolve( self::post( 'target' ), $s['website_url'] );
         $s['target'] = $page['id'];
         $s['url'] = $page['url'];
         $s['frequency'] = in_array( self::post( 'frequency' ), [ 'manual', 'daily', 'weekly' ], true ) ? self::post( 'frequency' ) : 'manual';

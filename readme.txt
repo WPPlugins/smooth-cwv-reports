@@ -4,7 +4,7 @@ Tags: lighthouse, core-web-vitals, performance, reports, pagespeed
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.3.0
+Stable tag: 1.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -21,6 +21,7 @@ Smooth CWV Reports by Smooth Bundle requests Lighthouse tests through Google Pag
 * Store separate Lighthouse JSON results for each device. PDFs require Smooth Bundle.
 * Run tests manually, on a schedule, or after published content updates.
 * Exclude public content types from automatic tests on update.
+* Set a separate public Website URL for headless WordPress; availability checks and all tests use that URL with the selected page path.
 * Use the Smooth CWV admin toolbar to open reports or queue a test.
 
 Tests on update are enabled by default. Drafts, private or password-protected content, revisions and autosaves are skipped.
@@ -44,7 +45,7 @@ Background tests use WP-Cron; sites with low traffic should configure a server c
 
 = Can I test other websites? =
 
-No. Tests are restricted to this WordPress site's published, publicly browsable pages, posts, custom post types and homepage.
+Tests use this WordPress site's published, publicly browsable pages, posts, custom post types and homepage. If the public frontend is hosted at a different address (for example, headless WordPress), set Website URL under Automatic tests and save settings. Page paths and query strings are preserved under that base URL. Leave the field empty to use the WordPress URL.
 
 = Is a Smooth Bundle account required? =
 
@@ -68,7 +69,7 @@ Deactivation stops this plugin's scheduled jobs while preserving settings and re
 
 == External services ==
 
-Opening Settings first detects browser-based WordPress Playground and displays a dedicated error without contacting Cloudflare. Other environments automatically check the site's hostname through Cloudflare DNS over HTTPS at https://cloudflare-dns.com/dns-query, using A and AAAA queries as needed. This sends only the hostname and DNS record type, not page contents, URL paths, Google API keys or Smooth Bundle credentials. Cloudflare also receives the requesting network's IP address. Literal IP addresses are checked locally without a DNS request. A missing public address displays an error notice; DNS service failures display an inconclusive warning. Finding a public address does not verify HTTP availability, authentication, firewall rules or split DNS. The check does not run outside Settings and does not block saving settings or queueing reports.
+Opening Settings checks the saved Website URL, or the WordPress URL when the field is empty. Browser-based WordPress Playground displays a dedicated error without contacting Cloudflare unless a separate frontend hostname is configured. Other environments automatically check the selected hostname through Cloudflare DNS over HTTPS at https://cloudflare-dns.com/dns-query, using A and AAAA queries as needed. This sends only the hostname and DNS record type, not page contents, URL paths, Google API keys or Smooth Bundle credentials. Cloudflare also receives the requesting network's IP address. Literal IP addresses are checked locally without a DNS request. A missing public address displays an error notice; DNS service failures display an inconclusive warning. Finding a public address does not verify HTTP availability, authentication, firewall rules or split DNS. The check does not run outside Settings and does not block saving settings or queueing reports.
 
 * Cloudflare DNS documentation: https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/make-api-requests/dns-json/
 * Cloudflare DNS Privacy Policy: https://developers.cloudflare.com/1.1.1.1/privacy/public-dns-resolver/
@@ -93,6 +94,10 @@ Smooth Bundle service links:
 * Plan information: https://smoothbundle.com/pricing
 
 == Changelog ==
+
+= 1.4.0 =
+* Add Website URL for separate public frontends, including headless WordPress.
+* Use the configured frontend for availability checks and manual, scheduled and update-triggered tests, preserving page paths.
 
 = 1.3.0 =
 * Mobile and desktop audits through the user's PageSpeed Insights API key.

@@ -8,11 +8,11 @@
  * Author URI:          https://smoothbundle.com
  * License:             GPL v2 or later
  * Text Domain:         smooth-cwv-reports
- * Version:             1.3.0
+ * Version:             1.4.0
  */
 namespace SmoothBundle\CWVReports;
 defined( 'ABSPATH' ) || exit;
-define( 'SMOOTH_CWV_VERSION', '1.3.0' );
+define( 'SMOOTH_CWV_VERSION', '1.4.0' );
 define( 'SMOOTH_CWV_FILE', __FILE__ );
 require __DIR__ . '/includes/autoload.php';
 register_activation_hook( __FILE__, [ Data::class, 'install' ] );

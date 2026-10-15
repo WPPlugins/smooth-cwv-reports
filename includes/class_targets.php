@@ -5,9 +5,9 @@ defined( 'ABSPATH' ) || exit;
 
 /** The browser submits a site-local content identifier, never an audit URL. */
 class Targets {
-    public static function resolve( string $target ): array {
+    public static function resolve( string $target, ?string $website_url = null ): array {
         if ( 'home' === $target ) {
-            return [ 'id' => 'home', 'label' => __( 'Homepage', 'smooth-cwv-reports' ), 'url' => Settings::validate_url( home_url( '/' ) ) ];
+            return [ 'id' => 'home', 'label' => __( 'Homepage', 'smooth-cwv-reports' ), 'url' => Settings::test_url( home_url( '/' ), $website_url ) ];
         }
         if ( ! preg_match( '/^post:([1-9][0-9]*)$/D', $target, $match ) ) { self::invalid(); }
         $post = get_post( (int) $match[1] );
@@ -15,7 +15,7 @@ class Targets {
         return [
             'id' => 'page' === get_option( 'show_on_front' ) && (int) get_option( 'page_on_front' ) === $post->ID ? 'home' : 'post:' . $post->ID,
             'label' => wp_strip_all_tags( get_the_title( $post ) ) ?: __( '(Untitled)', 'smooth-cwv-reports' ),
-            'url' => Settings::validate_url( (string) get_permalink( $post ) ),
+            'url' => Settings::test_url( (string) get_permalink( $post ), $website_url ),
         ];
     }
 
@@ -30,9 +30,9 @@ class Targets {
     /** Migrate old settings/jobs only when a URL is an exact current permalink. */
     public static function from_url( string $url ): string {
         try {
-            $url = Settings::validate_url( $url );
-            if ( untrailingslashit( $url ) === untrailingslashit( home_url( '/' ) ) ) { return 'home'; }
-            $id = url_to_postid( $url );
+            $url = Settings::test_url( $url );
+            if ( untrailingslashit( $url ) === untrailingslashit( Settings::website_url() ) ) { return 'home'; }
+            $id = url_to_postid( Settings::map_url( $url, Settings::website_url(), home_url( '/' ) ) );
             if ( $id ) {
                 $item = self::resolve( 'post:' . $id );
                 if ( untrailingslashit( $item['url'] ) === untrailingslashit( $url ) ) { return $item['id']; }

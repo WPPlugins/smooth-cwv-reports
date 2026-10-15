@@ -16,7 +16,8 @@ class PageSpeed {
 
     public static function run( string $url, string $device ): array {
         self::require_key();
-        $url = Settings::validate_url( $url );
+        $base = Settings::website_url();
+        $url = Settings::validate_url( $url, $base );
         if ( ! in_array( $device, [ 'mobile', 'desktop' ], true ) ) { throw new \RuntimeException( 'Invalid report device.' ); }
         $endpoint = add_query_arg( [ 'url' => $url, 'strategy' => $device ], self::API );
         foreach ( [ 'performance', 'accessibility', 'best-practices', 'seo' ] as $category ) { $endpoint .= '&category=' . $category; }
@@ -35,9 +36,9 @@ class PageSpeed {
         }
         foreach ( [ 'requestedUrl', 'finalUrl' ] as $field ) {
             if ( ! is_string( $lhr[ $field ] ?? null ) || '' === $lhr[ $field ] ) { throw new \RuntimeException( __( 'PageSpeed Insights returned an incomplete page URL.', 'smooth-cwv-reports' ) ); }
-            Settings::validate_url( $lhr[ $field ] );
+            Settings::validate_url( $lhr[ $field ], $base );
         }
-        if ( Settings::validate_url( $lhr['requestedUrl'] ) !== $url ) { throw new \RuntimeException( __( 'PageSpeed Insights returned a result for a different page.', 'smooth-cwv-reports' ) ); }
+        if ( Settings::validate_url( $lhr['requestedUrl'], $base ) !== $url ) { throw new \RuntimeException( __( 'PageSpeed Insights returned a result for a different page.', 'smooth-cwv-reports' ) ); }
         return $lhr;
     }
 
