@@ -87,20 +87,16 @@ class Smooth_Client {
         if ( empty( $credentials['connected'] ) || empty( $credentials['api_key'] ) || ( $file['project_id'] ?? '' ) !== $credentials['project_id'] ) {
             throw new \RuntimeException( __( 'This PDF belongs to another Smooth Bundle connection. Sync it to the current project first.', 'smooth-cwv-reports' ) );
         }
-        $login = wp_remote_post( 'https://smoothbundle.com/api/auth/login/auto', [
-            'timeout' => 25, 'redirection' => 0,
-            'headers' => [ 'Content-Type' => 'application/json' ],
-            'body' => wp_json_encode( [ 'api_key' => $credentials['api_key'], 'next' => '/panel' ] ),
-        ] );
-        $session = is_wp_error( $login ) ? null : wp_remote_retrieve_cookie_value( $login, 'sbundle_access_token' );
-        if ( is_wp_error( $login ) || 303 !== wp_remote_retrieve_response_code( $login ) || ! is_string( $session ) || ! $session || preg_match( '/[\x00-\x20\x7f]/', $session ) ) {
-            throw new \RuntimeException( __( 'Could not log in to Smooth Bundle with the saved API key. Reconnect your account and try again.', 'smooth-cwv-reports' ) );
-        }
+        // Validate API access through the project and asset endpoints, as Refresh does.
+        // A server-side panel login cannot establish a session in the user's browser.
         $url = self::file_url( $file, $credentials );
         $ready = wp_remote_head( $url, [ 'timeout' => 20, 'redirection' => 0, 'headers' => [ 'Authorization' => 'Bearer ' . $credentials['api_key'] ] ] );
         $code = is_wp_error( $ready ) ? 0 : (int) wp_remote_retrieve_response_code( $ready );
         if ( in_array( $code, [ 202, 404 ], true ) ) {
             throw new \RuntimeException( __( 'Smooth Bundle is still preparing this PDF. Open it again in a moment; the test does not need to be repeated.', 'smooth-cwv-reports' ) );
+        }
+        if ( in_array( $code, [ 401, 403 ], true ) ) {
+            throw new \RuntimeException( __( 'Smooth Bundle denied API access to this PDF. Check the connected account and its project permissions.', 'smooth-cwv-reports' ) );
         }
         if ( 200 !== $code ) { throw new \RuntimeException( __( 'The PDF is temporarily unavailable in Smooth Bundle. Try again later.', 'smooth-cwv-reports' ) ); }
         return $url;
