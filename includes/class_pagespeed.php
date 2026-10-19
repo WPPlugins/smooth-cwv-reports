@@ -36,10 +36,34 @@ class PageSpeed {
         }
         foreach ( [ 'requestedUrl', 'finalUrl' ] as $field ) {
             if ( ! is_string( $lhr[ $field ] ?? null ) || '' === $lhr[ $field ] ) { throw new \RuntimeException( __( 'PageSpeed Insights returned an incomplete page URL.', 'smooth-cwv-reports' ) ); }
-            Settings::validate_url( $lhr[ $field ], $base );
         }
         if ( Settings::validate_url( $lhr['requestedUrl'], $base ) !== $url ) { throw new \RuntimeException( __( 'PageSpeed Insights returned a result for a different page.', 'smooth-cwv-reports' ) ); }
+        self::validate_final_url( $lhr['finalUrl'], $base );
         return $lhr;
+    }
+
+    /** Allow canonical redirects in Google's result without widening audit input validation. */
+    private static function validate_final_url( string $url, string $base ): void {
+        $site = wp_parse_url( $base );
+        $final = wp_parse_url( $url );
+        $host = strtolower( $site['host'] );
+        $final_host = strtolower( $final['host'] ?? '' );
+        // Only the exact www/non-www pair, never arbitrary subdomains or suffix matches.
+        if ( ! filter_var( trim( $host, '[]' ), FILTER_VALIDATE_IP )
+            && ( 'www.' . $host === $final_host || 'www.' . $final_host === $host ) ) {
+            $host = $final_host;
+        }
+        $scheme = $site['scheme'];
+        $port = $site['port'] ?? ( 'https' === $scheme ? 443 : 80 );
+        if ( 'http' === $scheme && 80 === $port && 'https' === ( $final['scheme'] ?? '' ) && 443 === ( $final['port'] ?? 443 ) ) {
+            $scheme = 'https';
+            $port = 443;
+        }
+        try {
+            Settings::validate_url( $url, $scheme . '://' . $host . ':' . $port . ( $site['path'] ?? '/' ) );
+        } catch ( \RuntimeException $error ) {
+            throw new \RuntimeException( __( 'The tested page redirected outside the configured website. Set Website URL to its final public address in Settings, then run the test again.', 'smooth-cwv-reports' ) );
+        }
     }
 
     /** Preserve Google's diagnostic without exposing credentials in stored errors. */

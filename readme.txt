@@ -4,7 +4,7 @@ Tags: lighthouse, core-web-vitals, performance, reports, pagespeed
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.4.1
+Stable tag: 1.4.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -94,6 +94,10 @@ Smooth Bundle service links:
 * Plan information: https://smoothbundle.com/pricing
 
 == Changelog ==
+
+= 1.4.2 =
+* Accept PageSpeed results after redirects between www and non-www or from default HTTP to HTTPS.
+* Keep strict selected-page validation and reject unrelated hosts, unexpected ports and redirects outside the configured base path.
 
 = 1.4.1 =
 * Fix PDF access incorrectly requiring a server-side panel login even when the saved API key works.
