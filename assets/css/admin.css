@@ -16,6 +16,12 @@
 .smooth-cwv-empty { padding: 24px 12px; }
 .smooth-cwv-empty p { margin-bottom: 0; }
 .smooth-cwv-number, .smooth-cwv-metrics td { font-variant-numeric: tabular-nums; }
+.smooth-cwv-pages .smooth-cwv-value { font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (min-width: 783px) {
+    .smooth-cwv-pages .wp-list-table { table-layout: auto; }
+    .smooth-cwv-pages .column-page, .smooth-cwv-pages .column-reports { width: 22%; }
+    .smooth-cwv-pages .column-latest_test { width: 14%; }
+}
 .smooth-cwv-metrics { max-width: 850px; }
 .smooth-cwv-note { margin-top: 24px; max-width: 90ch; }
 @media (max-width: 782px) {

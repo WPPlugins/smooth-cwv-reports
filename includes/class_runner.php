@@ -35,14 +35,28 @@ class Runner {
     }
 
     public static function clear_logs(): void {
+        self::clean_reports();
+    }
+
+    public static function delete_page( int $report_id ): void {
+        self::clean_reports( $report_id );
+    }
+
+    private static function clean_reports( ?int $report_id = null ): void {
         // Share the worker lock so no audit can write files while they are removed.
         $token = time();
         if ( ! add_option( self::LOCK, $token, '', false ) ) {
             throw new \RuntimeException( __( 'A test or cleanup is running. Wait for it to finish, then clear the logs again.', 'smooth-cwv-reports' ) );
         }
         try {
-            Data::clear_logs();
-            delete_option( 'smooth_cwv_schedule_error' );
+            if ( null === $report_id ) {
+                Data::clear_logs();
+                delete_option( 'smooth_cwv_schedule_error' );
+            } else {
+                $row = Data::get( $report_id );
+                if ( ! $row ) { throw new \RuntimeException( __( 'Report data no longer exists. Refresh the list and try again.', 'smooth-cwv-reports' ) ); }
+                Data::clear_logs( $row['target'] );
+            }
         } finally {
             global $wpdb;
             $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE option_name = %s AND option_value = %s', $wpdb->options, self::LOCK, (string) $token ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic compare-and-delete lock; options cache is invalidated immediately below.
@@ -55,7 +69,7 @@ class Runner {
         $page = Targets::resolve( $target );
         $existing = Data::queued_for( $page['id'] );
         if ( $existing ) { return $existing; }
-        if ( Data::pending() >= 10 ) { throw new \RuntimeException( __( 'The queue is full. Wait for current reports to finish.', 'smooth-cwv-reports' ) ); }
+        if ( Data::pending() >= 20 ) { throw new \RuntimeException( __( 'The queue is full. Wait for current reports to finish.', 'smooth-cwv-reports' ) ); }
         $page = Targets::resolve( $target );
         $id = Data::create( $page['url'], $page['id'] );
         self::ensure_schedule();

@@ -29,14 +29,15 @@ class Admin {
     }
 
     public function menu(): void {
-        add_menu_page( 'Smooth CWV Reports', 'Smooth CWV', 'manage_options', self::SLUG, [ $this, 'reports' ], 'dashicons-chart-line', 81 );
+        $hook = add_menu_page( 'Smooth CWV Reports', 'Smooth CWV', 'manage_options', self::SLUG, [ $this, 'reports' ], 'dashicons-chart-line', 81 );
+        add_action( 'load-' . $hook, [ $this, 'handle_bulk' ] );
         add_submenu_page( self::SLUG, __( 'Reports', 'smooth-cwv-reports' ), __( 'Reports', 'smooth-cwv-reports' ), 'manage_options', self::SLUG, [ $this, 'reports' ] );
         add_submenu_page( self::SLUG, __( 'Settings', 'smooth-cwv-reports' ), __( 'Settings', 'smooth-cwv-reports' ), 'manage_options', self::SLUG . '--settings', [ $this, 'settings' ] );
     }
 
     public function assets( string $hook ): void {
         if ( false === strpos( $hook, self::SLUG ) ) { return; }
-        wp_enqueue_style( 'smooth-cwv', plugins_url( 'assets/css/admin.css', SMOOTH_CWV_FILE ), [], SMOOTH_CWV_VERSION );
+        wp_enqueue_style( 'smooth-cwv', plugins_url( 'assets/css/admin.css', SMOOTH_CWV_FILE ), [], SMOOTH_CWV_VERSION . '.' . filemtime( dirname( SMOOTH_CWV_FILE ) . '/assets/css/admin.css' ) );
         wp_enqueue_script( 'smooth-cwv', plugins_url( 'assets/js/admin.js', SMOOTH_CWV_FILE ), [], SMOOTH_CWV_VERSION . '.' . filemtime( dirname( SMOOTH_CWV_FILE ) . '/assets/js/admin.js' ), true );
         wp_localize_script( 'smooth-cwv', 'smoothCWV', [ 'ajax' => admin_url( 'admin-ajax.php' ), 'nonce' => wp_create_nonce( 'smooth_cwv_status' ), 'searchNonce' => wp_create_nonce( 'smooth_cwv_search' ), 'authNonce' => wp_create_nonce( 'smooth_cwv_auth' ), 'authWaiting' => __( 'Connecting to Smooth Bundle…', 'smooth-cwv-reports' ), 'authError' => __( 'Connection failed. Please try again.', 'smooth-cwv-reports' ), 'selectPage' => __( 'Choose a page from the suggestions.', 'smooth-cwv-reports' ), 'searching' => __( 'Searching…', 'smooth-cwv-reports' ), 'noResults' => __( 'No published pages found.', 'smooth-cwv-reports' ), 'searchError' => __( 'Search failed. Type again to retry or refresh the page.', 'smooth-cwv-reports' ), 'pollError' => __( 'Live status updates stopped. Refresh this page to check the report; if your session expired, sign in again. The background audit may still be running.', 'smooth-cwv-reports' ) ] );
     }
@@ -122,6 +123,59 @@ class Admin {
         } catch ( \Throwable $error ) { $this->flash( $error->getMessage(), true ); }
         wp_safe_redirect( self::url( $tab ) );
         exit;
+    }
+
+    public function handle_bulk(): void {
+        if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) { return; }
+        try {
+            $result = $this->bulk_pages();
+            if ( $result['message'] ) { $this->flash( $result['message'], $result['error'] ); }
+        } catch ( \Throwable $error ) { $this->flash( $error->getMessage(), true ); }
+        // Stay on the selected page, or the last remaining page after deletion.
+        $page = isset( $_POST['paged'] ) && is_string( $_POST['paged'] ) ? max( 1, absint( $_POST['paged'] ) ) : 1; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Read-only redirect; mutations are authorized in bulk_pages().
+        $page = min( $page, max( 1, (int) ceil( Data::group_count() / 20 ) ) );
+        wp_safe_redirect( add_query_arg( 'paged', $page, self::url() ) );
+        exit;
+    }
+
+    private function bulk_pages(): array {
+        self::authorize();
+        check_admin_referer( 'bulk-smooth-cwv-pages' );
+        if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) { throw new \RuntimeException( __( 'POST required.', 'smooth-cwv-reports' ) ); }
+        $read = static fn( $key ) => isset( $_POST[ $key ] ) && is_string( $_POST[ $key ] ) ? sanitize_text_field( wp_unslash( $_POST[ $key ] ) ) : '';
+        $source = $read( 'bulk_source' );
+        $operation = 'bottom' === $source ? $read( 'action2' ) : $read( 'action' );
+        if ( '' === $source && in_array( $operation, [ '', '-1' ], true ) ) { $operation = $read( 'action2' ); }
+        if ( in_array( $operation, [ '', '-1' ], true ) ) { return [ 'message' => '', 'error' => false ]; }
+        if ( ! in_array( $operation, [ 'run_tests', 'delete' ], true ) ) { throw new \RuntimeException( __( 'Unknown action.', 'smooth-cwv-reports' ) ); }
+        $ids = $_POST['page_ids'] ?? [];
+        if ( ! is_array( $ids ) || ! $ids || count( $ids ) > 20 ) { throw new \RuntimeException( __( 'Select between 1 and 20 pages.', 'smooth-cwv-reports' ) ); }
+        foreach ( $ids as $id ) {
+            if ( ! is_string( $id ) || ! ctype_digit( $id ) || ! (int) $id ) { throw new \RuntimeException( __( 'Invalid page selection. Refresh the list and try again.', 'smooth-cwv-reports' ) ); }
+        }
+        if ( 'delete' === $operation && '1' !== $read( 'confirm_delete_pages' ) ) { throw new \RuntimeException( __( 'Confirm deleting the selected pages’ report data before continuing.', 'smooth-cwv-reports' ) ); }
+        $done = 0; $errors = []; $targets = [];
+        foreach ( array_unique( array_map( 'absint', $ids ) ) as $id ) {
+            $row = Data::get( $id );
+            if ( ! $row ) { $errors[] = __( 'Some selected report data no longer exists. Refresh the list and try again.', 'smooth-cwv-reports' ); continue; }
+            if ( isset( $targets[ $row['target'] ] ) ) { continue; }
+            $targets[ $row['target'] ] = true;
+            try {
+                if ( 'delete' === $operation ) { Runner::delete_page( $id ); }
+                else { Runner::queue( $row['target'] ); }
+                ++$done;
+            } catch ( \Throwable $error ) {
+                $errors[] = Report_View::label( $row['target'], $row['url'] ) . ': ' . $error->getMessage();
+            }
+        }
+        if ( 'delete' === $operation ) {
+            /* translators: %d: Number of pages whose report data was deleted. */
+            $message = sprintf( _n( 'Report data deleted for %d page.', 'Report data deleted for %d pages.', $done, 'smooth-cwv-reports' ), $done );
+        } else {
+            /* translators: %d: Number of pages with queued tests. */
+            $message = sprintf( _n( 'Tests queued for %d page.', 'Tests queued for %d pages.', $done, 'smooth-cwv-reports' ), $done );
+        }
+        return [ 'message' => $message . ( $errors ? ' ' . implode( ' ', array_unique( $errors ) ) : '' ), 'error' => (bool) $errors ];
     }
 
     private function clear_logs(): void {

@@ -147,6 +147,32 @@
             }
         });
     });
+    const pagesForm = document.querySelector('#cwv-pages');
+    if (pagesForm) {
+        const confirmation = pagesForm.querySelector('[name="confirm_delete_pages"]');
+        pagesForm.querySelector('#current-page-selector')?.addEventListener('keydown', event => {
+            if (event.key !== 'Enter') return;
+            event.preventDefault();
+            const url = new URL(pagesForm.action);
+            url.searchParams.set('paged', event.currentTarget.value);
+            window.location.assign(url);
+        });
+        pagesForm.addEventListener('submit', event => {
+            confirmation.value = '';
+            if (event.defaultPrevented) return;
+            const bottom = event.submitter?.id === 'doaction2';
+            pagesForm.querySelector('[name="bulk_source"]').value = bottom ? 'bottom' : 'top';
+            const operation = pagesForm.querySelector(bottom ? '[name="action2"]' : '[name="action"]').value;
+            if (!['run_tests', 'delete'].includes(operation)) return;
+            // Core handles an empty selection; the server validates it as well.
+            if (!pagesForm.querySelector('[name="page_ids[]"]:checked')) return;
+            if (operation === 'delete') {
+                if (!window.confirm(pagesForm.dataset.deleteConfirm)) { event.preventDefault(); return; }
+                confirmation.value = '1';
+            }
+            if (event.submitter) { event.submitter.disabled = true; event.submitter.setAttribute('aria-busy', 'true'); }
+        });
+    }
     document.querySelectorAll('.smooth-cwv-form').forEach(form => {
         form.addEventListener('submit', event => {
             if (event.defaultPrevented) return;
@@ -170,7 +196,7 @@
         const text = document.createElement('p');
         text.textContent = smoothCWV.pollError;
         notice.append(text);
-        document.querySelector('.smooth-cwv-table-scroll')?.before(notice);
+        document.querySelector('.smooth-cwv-pages, .smooth-cwv-table-scroll')?.before(notice);
     };
     const poll = async () => {
         if (document.hidden) { setTimeout(poll, 5000); return; }
@@ -184,9 +210,10 @@
             if (!result.success) throw new Error('Status unavailable');
             failures = 0;
             if (active.some(row => result.data[row.dataset.reportId] && result.data[row.dataset.reportId] !== row.dataset.status)) {
-                // Do not discard a URL the administrator is editing.
+                // Preserve selected bulk actions and a URL the administrator is editing.
                 const input = document.querySelector('#cwv-url');
-                if (!input || input.value === input.defaultValue) { window.location.reload(); return; }
+                const selected = pagesForm?.querySelector('[name="page_ids[]"]:checked');
+                if (!selected && (!input || input.value === input.defaultValue)) { window.location.reload(); return; }
             }
         } catch { failures++; }
         if (failures < 5) setTimeout(poll, 5000);

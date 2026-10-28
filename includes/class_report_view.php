@@ -26,12 +26,16 @@ class Report_View {
     private static function scores( array $summary ): void {
         foreach ( [ 'performance', 'accessibility', 'best_practices', 'seo', 'lcp', 'cls' ] as $key ) {
             echo '<td class="smooth-cwv-number">';
-            foreach ( [ 'mobile' => __( 'Mobile', 'smooth-cwv-reports' ), 'desktop' => __( 'Desktop', 'smooth-cwv-reports' ) ] as $device => $label ) {
-                $value = $summary[ $device ][ $key ] ?? null;
-                $class = is_numeric( $value ) && in_array( $key, [ 'performance', 'accessibility', 'best_practices', 'seo' ], true ) ? ( $value >= 90 ? 'good' : ( $value >= 50 ? 'average' : 'poor' ) ) : '';
-                echo '<span class="smooth-cwv-value ' . esc_attr( $class ) . '"><span class="screen-reader-text">' . esc_html( $label ) . ': </span>' . esc_html( self::metric( $value, $key ) ) . '</span>';
-            }
+            self::score( $summary, $key );
             echo '</td>';
+        }
+    }
+
+    public static function score( array $summary, string $key ): void {
+        foreach ( [ 'mobile' => __( 'Mobile', 'smooth-cwv-reports' ), 'desktop' => __( 'Desktop', 'smooth-cwv-reports' ) ] as $device => $label ) {
+            $value = $summary[ $device ][ $key ] ?? null;
+            $class = is_numeric( $value ) && in_array( $key, [ 'performance', 'accessibility', 'best_practices', 'seo' ], true ) ? ( $value >= 90 ? 'good' : ( $value >= 50 ? 'average' : 'poor' ) ) : '';
+            echo '<span class="smooth-cwv-value ' . esc_attr( $class ) . '"><span class="screen-reader-text">' . esc_html( $label ) . ': </span>' . esc_html( self::metric( $value, $key ) ) . '</span>';
         }
     }
 
@@ -42,32 +46,21 @@ class Report_View {
     }
 
     public static function groups(): void {
-        $page = self::page_number();
-        $groups = Data::grouped( $page );
-        self::table_start( __( 'Page', 'smooth-cwv-reports' ) );
-        if ( ! $groups ) { echo '<tr><td colspan="9"><p>' . esc_html__( 'No reports yet. Select a page above and run your first test.', 'smooth-cwv-reports' ) . '</p></td></tr>'; }
-        foreach ( $groups as $group ) {
-            $latest = $group['latest']; $completed = $group['completed'];
-            echo '<tr data-report-id="' . esc_attr( $latest['id'] ) . '" data-status="' . esc_attr( $latest['status'] ) . '"><td><strong><a href="' . esc_url( self::history_link( $group['target'] ) ) . '">' . esc_html( self::label( $group['target'], $latest['url'] ) ) . '</a></strong><p class="smooth-cwv-url description">' . esc_html( $latest['url'] ) . '</p>';
-            echo '</td>';
-            self::scores( $completed ? ( json_decode( $completed['summary'], true ) ?: [] ) : [] );
-            echo '<td>'; self::status( $latest ); echo '</td><td><div class="smooth-cwv-actions">';
-            if ( $completed ) { self::view_actions( $completed ); }
-            echo '<a class="button" href="' . esc_url( self::history_link( $group['target'] ) ) . '">' . esc_html( sprintf(
-                /* translators: %d: Number of reports for the page. */
-                __( 'History (%d)', 'smooth-cwv-reports' ), $group['total'] ) ) . '</a></div></td></tr>';
-        }
-        echo '</tbody></table></div>';
-        self::pagination( Data::group_count(), Admin::url(), $page );
+        require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
+        require_once __DIR__ . '/class_pages_table.php';
+        $table = new Pages_Table();
+        $table->prepare_items();
+        echo '<div class="smooth-cwv-pages"><form id="cwv-pages" method="post" action="' . esc_url( Admin::url() ) . '" data-delete-confirm="' . esc_attr__( 'Delete all test history and local report data for the selected pages? This cannot be undone. WordPress pages and files stored in Smooth Bundle will be kept.', 'smooth-cwv-reports' ) . '"><input type="hidden" name="confirm_delete_pages" value=""><input type="hidden" name="bulk_source" value="">';
+        $table->display();
+        echo '</form><noscript><p>' . esc_html__( 'Enable JavaScript to confirm deletion of report data.', 'smooth-cwv-reports' ) . '</p></noscript></div>';
     }
 
-    private static function status( array $row ): void {
+    public static function status( array $row ): void {
         echo '<strong>' . esc_html( Admin::state( $row['status'] ) ) . '</strong><p class="description">' . esc_html( get_date_from_gmt( $row['created_at'], 'Y-m-d H:i' ) ) . '</p>';
         if ( $row['error'] ) { echo '<p class="smooth-cwv-error">' . esc_html( $row['error'] ) . '</p>'; }
-        if ( 'failed' === $row['status'] ) { Admin::action( 'retry', __( 'Retry test', 'smooth-cwv-reports' ), (int) $row['id'] ); }
     }
 
-    private static function view_actions( array $row ): void {
+    public static function view_actions( array $row ): void {
         $id = (int) $row['id'];
         echo '<a class="button" href="' . esc_url( self::link( $id ) ) . '">' . esc_html__( 'View report', 'smooth-cwv-reports' ) . '</a>';
         self::pdf_link( $id );
@@ -97,8 +90,6 @@ class Report_View {
             __( 'History: %s', 'smooth-cwv-reports' ), self::label( $target, $rows[0]['url'] ?? $target ) ) ) . '</h2>';
         try {
             Targets::resolve( $target );
-            Admin::form_start( 'run' );
-            echo '<input type="hidden" name="target" value="' . esc_attr( $target ) . '"><button class="button button-primary">' . esc_html__( 'Run test', 'smooth-cwv-reports' ) . '</button></form>';
         } catch ( \RuntimeException $error ) { echo '<p>' . esc_html__( 'This page is no longer available for testing. Its earlier reports are kept below.', 'smooth-cwv-reports' ) . '</p>'; }
         echo '<p>' . esc_html__( 'Results are shown as mobile / desktop. Open any test to inspect its metrics and recommendations.', 'smooth-cwv-reports' ) . '</p>';
         self::table_start( __( 'Test', 'smooth-cwv-reports' ) );

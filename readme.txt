@@ -4,7 +4,7 @@ Tags: lighthouse, core-web-vitals, performance, reports, pagespeed
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.4.2
+Stable tag: 1.4.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -17,6 +17,7 @@ Smooth CWV Reports by Smooth Bundle requests Lighthouse tests through Google Pag
 * Select pages using AJAX search by title or local URL.
 * View results grouped by page, including performance, accessibility, best practices, SEO, LCP and CLS.
 * Compare report history and inspect audit recommendations.
+* Select one or multiple pages using native table checkboxes, then run tests or delete their report data through bulk actions.
 * Open separate mobile and desktop PDFs prepared asynchronously by Smooth Bundle.
 * Store separate Lighthouse JSON results for each device. PDFs require Smooth Bundle.
 * Run tests manually, on a schedule, or after published content updates.
@@ -61,7 +62,9 @@ Smooth Bundle generates PDFs after receiving JSON with CWV metadata. They are av
 
 = Can I clear the report history? =
 
-Use Settings > Report logs > Clear all logs and confirm the dialog. This removes report history, queued tests, error logs and local report files. Settings and files already stored in Smooth Bundle are kept. Wait for active tests or syncs to finish before clearing.
+For selected pages, use Reports > Pages, select their checkboxes, choose Delete and click Apply. Confirm the dialog to delete their test history and local report data. The WordPress pages and files in Smooth Bundle are kept.
+
+To clear everything, use Settings > Report logs > Clear all logs and confirm the dialog. This removes report history, queued tests, error logs and local report files. Settings and files already stored in Smooth Bundle are kept. Wait for active tests or syncs to finish before clearing.
 
 = What remains after deactivation? =
 
@@ -94,6 +97,11 @@ Smooth Bundle service links:
 * Plan information: https://smoothbundle.com/pricing
 
 == Changelog ==
+
+= 1.4.3 =
+* Use the native WordPress list table with pagination, checkboxes and bulk Run tests and Delete actions.
+* Remove redundant Run test and Retry test buttons from report views.
+* Preserve selected rows during live status updates and allow up to twenty pending tests.
 
 = 1.4.2 =
 * Accept PageSpeed results after redirects between www and non-www or from default HTTP to HTTPS.

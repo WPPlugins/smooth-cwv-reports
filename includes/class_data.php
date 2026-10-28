@@ -161,15 +161,16 @@ class Data {
     }
 
     /** Delete a snapshot of history without resetting IDs or touching cloud assets. */
-    public static function clear_logs(): void {
+    public static function clear_logs( ?string $target = null ): void {
         global $wpdb;
-        $busy = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE status = 'running' OR sync_status = 'syncing'", self::table() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read/write the current custom-table state before removing payloads; stale cached references would risk data loss.
+        $all = null === $target ? 1 : 0;
+        $busy = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE (%d = 1 OR target = %s) AND (status = 'running' OR sync_status = 'syncing')", self::table(), $all, $target ?? '' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read/write the current custom-table state before removing payloads; stale cached references would risk data loss.
         if ( (int) $busy ) {
             throw new \RuntimeException( __( 'A report is running or syncing. Wait for it to finish, then clear the logs again.', 'smooth-cwv-reports' ) );
         }
-        $last = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(id) FROM %i', self::table() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read/write the current custom-table state before removing payloads; stale cached references would risk data loss.
+        $last = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(id) FROM %i WHERE (%d = 1 OR target = %s)', self::table(), $all, $target ?? '' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read/write the current custom-table state before removing payloads; stale cached references would risk data loss.
         while ( true ) {
-            $rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id,device_files FROM %i WHERE id <= %d ORDER BY id LIMIT 100', self::table(), $last ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read/write the current custom-table state before removing payloads; stale cached references would risk data loss.
+            $rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id FROM %i WHERE id <= %d AND (%d = 1 OR target = %s) ORDER BY id LIMIT 100', self::table(), $last, $all, $target ?? '' ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read/write the current custom-table state before removing payloads; stale cached references would risk data loss.
             if ( $wpdb->last_error ) { throw new \RuntimeException( __( 'Could not read the report logs. Try again.', 'smooth-cwv-reports' ) ); }
             if ( ! $rows ) { break; }
             foreach ( $rows as $row ) {
@@ -178,6 +179,8 @@ class Data {
                 if ( false === $claimed || ( 0 === $claimed && 'deleting' !== ( self::get( (int) $row['id'] )['status'] ?? '' ) ) ) {
                     throw new \RuntimeException( __( 'Cleanup was interrupted by another report action. Try clearing the remaining logs again.', 'smooth-cwv-reports' ) );
                 }
+                // Read the manifest after the claim: a sync may have released local payloads meanwhile.
+                $row = self::get( (int) $row['id'] );
                 // Keep references until payload deletion succeeds, making failures retryable.
                 foreach ( json_decode( $row['device_files'] ?? '', true ) ?: [] as $files ) { foreach ( $files as $name ) { Storage::remove( $name, true ); } }
                 if ( false === $wpdb->delete( self::table(), [ 'id' => $row['id'] ] ) ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read/write the current custom-table state before removing payloads; stale cached references would risk data loss.
