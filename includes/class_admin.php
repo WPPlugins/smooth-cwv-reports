@@ -168,6 +168,7 @@ class Admin {
                 $errors[] = Report_View::label( $row['target'], $row['url'] ) . ': ' . $error->getMessage();
             }
         }
+        if ( ! $done && $errors ) { return [ 'message' => implode( ' ', array_unique( $errors ) ), 'error' => true ]; }
         if ( 'delete' === $operation ) {
             /* translators: %d: Number of pages whose report data was deleted. */
             $message = sprintf( _n( 'Report data deleted for %d page.', 'Report data deleted for %d pages.', $done, 'smooth-cwv-reports' ), $done );

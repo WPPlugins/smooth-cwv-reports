@@ -66,6 +66,14 @@ class Data {
         }
     }
 
+    /** Atomically claim a queued job so cleanup cannot race the worker's first write. */
+    public static function start( int $id ): bool {
+        global $wpdb;
+        $claimed = $wpdb->query( $wpdb->prepare( "UPDATE %i SET status = 'running', started_at = %s WHERE id = %d AND status = 'queued'", self::table(), gmdate( 'Y-m-d H:i:s' ), $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic claim shared with cleanup; stale reads could resurrect deleted jobs.
+        if ( false === $claimed ) { throw new \RuntimeException( __( 'Could not start the report job. Try again.', 'smooth-cwv-reports' ) ); }
+        return 1 === $claimed;
+    }
+
     public static function get( int $id, bool $files = false ): ?array {
         global $wpdb;
         $row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', self::table(), $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom report-table read; return live worker/upload status to cron, AJAX polling and history instead of stale cached state.
@@ -166,6 +174,7 @@ class Data {
         $all = null === $target ? 1 : 0;
         $busy = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE (%d = 1 OR target = %s) AND (status = 'running' OR sync_status = 'syncing')", self::table(), $all, $target ?? '' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read/write the current custom-table state before removing payloads; stale cached references would risk data loss.
         if ( (int) $busy ) {
+            if ( ! $all ) { throw new \RuntimeException( __( 'A test or upload for this page is still running. Wait for it to finish, then delete its report data again.', 'smooth-cwv-reports' ) ); }
             throw new \RuntimeException( __( 'A report is running or syncing. Wait for it to finish, then clear the logs again.', 'smooth-cwv-reports' ) );
         }
         $last = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(id) FROM %i WHERE (%d = 1 OR target = %s)', self::table(), $all, $target ?? '' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read/write the current custom-table state before removing payloads; stale cached references would risk data loss.
@@ -176,11 +185,13 @@ class Data {
             foreach ( $rows as $row ) {
                 // A concurrent manual sync can claim only completed rows, never deleting rows.
                 $claimed = $wpdb->query( $wpdb->prepare( "UPDATE %i SET status = 'deleting' WHERE id = %d AND status <> 'running' AND sync_status <> 'syncing'", self::table(), $row['id'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read/write the current custom-table state before removing payloads; stale cached references would risk data loss.
-                if ( false === $claimed || ( 0 === $claimed && 'deleting' !== ( self::get( (int) $row['id'] )['status'] ?? '' ) ) ) {
-                    throw new \RuntimeException( __( 'Cleanup was interrupted by another report action. Try clearing the remaining logs again.', 'smooth-cwv-reports' ) );
-                }
                 // Read the manifest after the claim: a sync may have released local payloads meanwhile.
                 $row = self::get( (int) $row['id'] );
+                if ( false === $claimed || ( $row && 'deleting' !== $row['status'] ) ) {
+                    throw new \RuntimeException( __( 'Report data changed while it was being deleted. Try deleting the remaining data again.', 'smooth-cwv-reports' ) );
+                }
+                // Another cleanup can finish the same row; deletion is idempotent.
+                if ( ! $row ) { continue; }
                 // Keep references until payload deletion succeeds, making failures retryable.
                 foreach ( json_decode( $row['device_files'] ?? '', true ) ?: [] as $files ) { foreach ( $files as $name ) { Storage::remove( $name, true ); } }
                 if ( false === $wpdb->delete( self::table(), [ 'id' => $row['id'] ] ) ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read/write the current custom-table state before removing payloads; stale cached references would risk data loss.

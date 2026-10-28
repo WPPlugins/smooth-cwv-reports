@@ -4,7 +4,7 @@ Tags: lighthouse, core-web-vitals, performance, reports, pagespeed
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.4.3
+Stable tag: 1.4.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -97,6 +97,11 @@ Smooth Bundle service links:
 * Plan information: https://smoothbundle.com/pricing
 
 == Changelog ==
+
+= 1.4.4 =
+* Allow deleting page report data while unrelated tests are running.
+* Prevent queued jobs from starting after deletion and keep active tests and uploads protected.
+* Show the specific deletion error without a misleading zero-success message.
 
 = 1.4.3 =
 * Use the native WordPress list table with pagination, checkboxes and bulk Run tests and Delete actions.
