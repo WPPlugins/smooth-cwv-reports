@@ -2,9 +2,9 @@
 Contributors: smoothcdn
 Tags: lighthouse, core-web-vitals, performance, reports, pagespeed
 Requires at least: 6.2
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 1.4.4
+Stable tag: 1.4.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
